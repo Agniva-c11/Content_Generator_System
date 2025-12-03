@@ -1,0 +1,12 @@
+fastapi
+uvicorn[standard]
+motor
+pydantic
+pydantic-settings
+httpx
+python-dotenv
+pymongo
+aiohttp 
+newspaper4k
+feedparser
+requests
