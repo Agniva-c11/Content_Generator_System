@@ -10,3 +10,5 @@ aiohttp
 newspaper4k
 feedparser
 requests
+playwright
+firecrawl-py
