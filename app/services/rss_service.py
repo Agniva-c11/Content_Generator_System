@@ -1,8 +1,11 @@
 import feedparser
 from typing import List, Dict, Any
+from datetime import datetime
 from app.services.fetcher_base import NewsFetcher
 from app.utils.helpers import clean_text
+from app.utils.time_filter import is_recent
 import asyncio
+
 
 class RSSService(NewsFetcher):
 
@@ -16,8 +19,25 @@ class RSSService(NewsFetcher):
     def _parse_feed(self, feed_url: str) -> List[Dict[str, Any]]:
         feed = feedparser.parse(feed_url)
         entries = []
+        count = 0   #Tracking the limit of 10 per feed
+
         for entry in feed.entries:
-            # media_content and media_video are often lists; guard safely
+            if count >= 10:   # Limit 10 articles per feed
+                break
+
+            # extract published date safely
+            publish_date = None
+            if hasattr(entry, "publshed_parsed") and entry.published_parsed:
+                try:
+                    publish_date = datetime(*entry.published_parsed[:6])
+                except Exception:
+                    publish_date = None
+
+            # 24 Hour Filter
+            if not is_recent(publish_date):
+                continue
+
+            # Extract Image
             image_url = None
             if hasattr(entry, "media_content") and entry.media_content:
                 try:
@@ -25,13 +45,15 @@ class RSSService(NewsFetcher):
                 except Exception:
                     image_url = None
 
+            # Extract video
             video_url = None
             if hasattr(entry, "media_video") and entry.media_video:
                 try:
                     video_url = entry.media_video[0].get("url")
                 except Exception:
-                    video_url = None
+                    video_url = None 
 
+            # Extract content (full text if available)
             content = None
             if "content" in entry and entry.content:
                 try:
@@ -41,6 +63,7 @@ class RSSService(NewsFetcher):
             else:
                 content = entry.get("summary")
 
+            # Append filtered entry
             entries.append({
                 "source": "RSS",
                 "title": entry.get("title"),
@@ -49,11 +72,14 @@ class RSSService(NewsFetcher):
                 "url": entry.get("link"),
                 "image_url": image_url,
                 "video_url": video_url,
-                "published_at": entry.get("published"),
+                "published_at": publish_date,
                 "author": entry.get("author"),
                 "category": entry.get("category"),
                 "raw": entry,
             })
+
+            count += 1  # Increase count only for valid 24hr news
+
         return entries
 
     async def fetch(self) -> List[Dict[str, Any]]:
@@ -61,9 +87,9 @@ class RSSService(NewsFetcher):
         results = await asyncio.gather(*tasks, return_exceptions=True)
 
         articles = []
-        for r in results:
-            if isinstance(r, Exception):
+        for result in results:
+            if isinstance(result, Exception):
                 continue
-            articles.extend(r)
-        return articles
+            articles.extend(result)
 
+        return articles

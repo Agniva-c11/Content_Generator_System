@@ -61,8 +61,11 @@ class ScraperService:
         for r in results:
             if isinstance(r, Exception):
                 # Optionally log r
+                print(f"!!! SCRAPER FAILED: {type(r).__name__}: {r}")
                 continue
             if isinstance(r, list):
+                if not r:
+                    print("!!! SCRAPER RETURNED EMPTY LIST")
                 for article in r:
                     # basic normalization/cleanup
                     article["title"] = article.get("title") or article.get("url")
@@ -75,14 +78,21 @@ class ScraperService:
         # Optionally insert into MongoDB (avoid duplicates by url)
         # We'll attempt to upsert by url to avoid duplicates
         for art in aggregated:
-            try:
-                url = art.get("url")
-                if not url:
-                    continue
-                news_collection.update_one({"url": url}, {"$set": art}, upsert=True)
-            except Exception:
-                # continue on DB error
+            url = art.get("url")
+            if not url:
                 continue
-
+            
+            try:
+                # Attempt to insert/update the article
+                news_collection.update_one(
+                    {"url": url}, 
+                    {"$set": art}, 
+                    upsert=True
+                )
+            except Exception as e:
+                # 💥 CRITICAL: Print the error to see what went wrong
+                print(f"!!! MONGODB ERROR saving URL {url}: {e}")
+                continue
+        
         return aggregated
 

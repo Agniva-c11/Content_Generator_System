@@ -2,40 +2,51 @@ from newspaper import Article
 from typing import List, Dict, Any
 from app.services.fetcher_base import NewsFetcher
 from app.utils.helpers import clean_text
+from app.utils.time_filter import is_recent    # <-- 24hr filter
 import asyncio
 
+
 class Newspaper4kService(NewsFetcher):
+    """
+    Extracts articles using newspaper4k, filters last 24hrs, returns max 10 items.
+    """
 
     def __init__(self, urls: List[str] = None):
-        # These are sample article URLs or homepages; newspaper can extract when possible.
+        # Default URLs (you can override via constructor)
         self.urls = urls or [
             "https://www.bbc.com/news",
             "https://www.cnn.com",
             "https://www.aljazeera.com"
         ]
 
+    # ---------------- BLOCKING SINGLE EXTRACTION (runs inside thread) ----------------
     def _extract_article(self, url: str) -> Dict[str, Any]:
-        """Blocking extraction using newspaper3k Article"""
         article = Article(url)
         article.download()
         article.parse()
-        # Some sites require .nlp() to get keywords — skip unless needed
-        title = article.title or url
-        publish_iso = None
-        try:
-            publish_iso = article.publish_date.isoformat() if article.publish_date else None
-        except Exception:
-            publish_iso = None
 
+        # Extract publish date safely
+        publish_date = None
+        try:
+            publish_date = article.publish_date
+        except Exception:
+            publish_date = None
+
+        # ⛔ Skip if not recent (outside 24hrs)
+        if not is_recent(publish_date):
+            return None  # Mark to skip
+
+        # Build normalized article object
+        title = article.title or url
         return {
             "source": "Newspaper4k",
             "title": title,
-            "description": article.meta_description,
-            "content": article.text,
+            "description": clean_text(article.meta_description),
+            "content": clean_text(article.text),
             "url": url,
             "image_url": article.top_image,
             "video_url": None,
-            "published_at": publish_iso,
+            "published_at": publish_date,
             "author": ", ".join(article.authors) if article.authors else None,
             "category": None,
             "raw": {
@@ -44,17 +55,23 @@ class Newspaper4kService(NewsFetcher):
             }
         }
 
+    # ---------------- ASYNC WRAPPER FOR MULTIPLE URL FETCHES ----------------
     async def fetch(self) -> List[Dict[str, Any]]:
+        # Run each article extraction in a thread
         tasks = [asyncio.to_thread(self._extract_article, url) for url in self.urls]
         results = await asyncio.gather(*tasks, return_exceptions=True)
 
         articles = []
-        for r in results:
-            if isinstance(r, Exception):
-                # Log or skip errors
+        for result in results:
+            # Skip failures or non-recent articles
+            if not result or isinstance(result, Exception):
                 continue
-            r["description"] = clean_text(r.get("description"))
-            r["content"] = clean_text(r.get("content"))
-            articles.append(r)
+            articles.append(result)
+
+            # ⛔ Limit 10 articles
+            if len(articles) >= 10:
+                break
+
         return articles
+
 
