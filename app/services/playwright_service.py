@@ -33,9 +33,11 @@ class PlaywrightScraper:
                     document.querySelector('meta[property="article:published_time"]')?.content ||
                     document.querySelector('meta[name="pubdate"]')?.content ||
                     document.querySelector('meta[itemprop="datePublished"]')?.content ||
+                    document.querySelector('time[datetime]')?.dateTime ||
                     document.querySelector('time')?.getAttribute('datetime')
                 )
             """)
+
             try:
                 if publish_date:
                     publish_date = datetime.fromisoformat(publish_date.replace("Z", ""))

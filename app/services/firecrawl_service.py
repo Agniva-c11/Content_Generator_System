@@ -48,6 +48,10 @@ class FirecrawlScraper:
             except Exception:
                 published = None
 
+        # 🚨 Allow missing dates (assume recent)
+        if published is None:
+            published = datetime.utcnow()
+
         # Skip if not recent 24hr news
         if not is_recent(published):
             return None

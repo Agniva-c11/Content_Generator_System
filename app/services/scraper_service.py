@@ -1,6 +1,4 @@
-from app.services.newspaper4k_service import Newspaper4kService
 from app.services.rss_service import RSSService
-from app.services.gdelt_service import GDELTService
 from app.services.playwright_service import PlaywrightScraper
 from app.services.firecrawl_service import FirecrawlScraper
 from app.database import news_collection
@@ -16,9 +14,7 @@ class ScraperService:
 
     def __init__(self):
         # instantiate services
-        self.newspaper = Newspaper4kService()
         self.rss = RSSService()
-        self.gdelt = GDELTService()
         self.playwright = PlaywrightScraper()
         # Firecrawl requires API key present in env
         api_key = os.getenv("FIRECRAWL_API_KEY")
@@ -26,13 +22,13 @@ class ScraperService:
 
         # small lists of pages to run dynamic/static extractors on
         self.dynamic_urls = [
-            "https://www.aljazeera.com",
-            "https://www.bbc.com/news"
+            "https://www.aljazeera.com/news/2024/12/04/us-sanctions-latest",
+            "https://www.bbc.com/news/world-us-canada-67012345"
         ]
         self.firecrawl_urls = [
-            "https://www.bbc.com",
-            "https://www.cnn.com"
-        ] if self.firecrawl else []
+            "https://www.cnn.com/2024/12/06/politics/biden-ukraine-deal/index.html",
+            "https://www.bbc.com/news/live/world-middle-east-60967866"
+        ]if self.firecrawl else []
 
     async def run_all_scrapers(self):
         """
@@ -40,9 +36,7 @@ class ScraperService:
         Returns aggregated list of article dicts.
         """
         tasks = [
-            self.newspaper.fetch(),
-            self.rss.fetch(),
-            self.gdelt.fetch(),
+            self.rss.fetch()
         ]
 
         # Playwright dynamic scraping (if any)
@@ -67,6 +61,12 @@ class ScraperService:
                 if not r:
                     print("!!! SCRAPER RETURNED EMPTY LIST")
                 for article in r:
+                    
+                    # 🔍 Debug null/invalid items returned by scrapers
+                    if isinstance(article, Exception) or article is None:
+                        print("⚠️ Firecrawl/Playwright returned None or error:", article)
+                        continue
+
                     # basic normalization/cleanup
                     article["title"] = article.get("title") or article.get("url")
                     article["description"] = clean_text(article.get("description"))
